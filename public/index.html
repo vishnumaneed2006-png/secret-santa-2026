@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10251e">
+<title>Secret Santa · The Christmas Exchange</title>
+<style>
+:root{--pine:#10251e;--pine2:#19392d;--cream:#fff8e9;--gold:#e8bd69;--red:#a83b3b;--muted:#b9c7bd}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#315a43 0,#142d24 42%,#0b1b16 100%);color:var(--cream);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:28px 16px}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.14;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:35px 35px}
+main{width:min(100%,680px);position:relative}.brand{text-align:center;margin-bottom:24px}.eyebrow{color:var(--gold);letter-spacing:.22em;text-transform:uppercase;font-size:.72rem;font-weight:700}.brand h1{font-family:Georgia,serif;font-weight:500;font-size:clamp(2.5rem,8vw,4.5rem);line-height:1.05;margin:10px 0}.brand p{color:var(--muted);margin:0}
+.panel{background:linear-gradient(145deg,rgba(31,67,52,.96),rgba(16,37,30,.97));border:1px solid rgba(232,189,105,.28);border-radius:24px;padding:clamp(22px,5vw,38px);box-shadow:0 24px 80px #0005}
+h2{font:500 1.7rem Georgia,serif;margin:0 0 8px}.hint{color:var(--muted);margin:0 0 22px}.field{display:grid;gap:8px;margin:18px 0}.field label{font-size:.88rem;color:#e9ddc6}.select,input{width:100%;border:1px solid #557565;border-radius:12px;background:#0d211a;color:var(--cream);padding:14px 15px;font:inherit;outline:none}.select:focus,input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #e8bd6922}
+button{border:0;border-radius:12px;padding:14px 18px;background:var(--gold);color:#1a271e;font-weight:800;font:inherit;cursor:pointer;transition:transform .15s,filter .15s;width:100%}button:hover{filter:brightness(1.06);transform:translateY(-1px)}button:disabled{opacity:.48;cursor:not-allowed;transform:none}.secondary{background:#294c3b;color:var(--cream);border:1px solid #5a7b68}.danger{background:#7e3030;color:white}.status{margin-top:16px;padding:13px 15px;border-radius:12px;background:#0c2019;color:#dce8dc;min-height:48px}.status.error{border:1px solid #b85c5c;color:#ffd5d5}.status.success{border:1px solid #b99a53;color:#ffe8ae}
+.hidden{display:none!important}.gift{margin:22px 0;padding:26px 18px;text-align:center;border:1px dashed var(--gold);border-radius:18px;background:#0b1d17}.gift .person{font:500 clamp(2rem,7vw,3.2rem) Georgia,serif;color:var(--gold);margin:8px 0}.gift .small{color:var(--muted);font-size:.85rem}.admin-list{display:grid;gap:10px;margin:20px 0}.person-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 14px;background:#0d211a;border:1px solid #345343;border-radius:12px}.person-row strong{font-weight:650}.pill{font-size:.75rem;padding:5px 9px;border-radius:99px;background:#294c3b;color:#d7e9d8;white-space:nowrap}.pill.done{background:#594a27;color:#ffe7a5}.actions{display:grid;gap:10px;margin-top:18px}.admin-entry{border-top:1px solid #496553;margin-top:24px;padding-top:16px}.admin-entry summary{color:var(--muted);cursor:pointer;font-size:.88rem}.fine{color:#92a99a;text-align:center;font-size:.78rem;margin:18px 0 0}
+@media(min-width:560px){.actions.two{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body><main>
+<header class="brand"><div class="eyebrow">A little Christmas magic</div><h1>Secret Santa</h1><p>One name. One surprise. One unforgettable reveal.</p></header>
+<section class="panel" id="participantPanel">
+<h2>Find your festive surprise</h2><p class="hint">Choose your name to enter the Christmas exchange.</p>
+<div class="field"><label for="participant">Your name</label><select id="participant" class="select"><option value="">Loading participants…</option></select></div>
+<button id="continueBtn">Continue</button>
+<div id="participantStatus" class="status" role="status">Your reveal can only be used once.</div>
+<div id="revealArea" class="hidden">
+<div class="gift"><div class="small">YOUR SECRET SANTA ASSIGNMENT</div><div class="person" id="recipientName"></div><div class="small">Keep it secret. Make it special. 🎁</div></div>
+<p class="fine">Your one-time reveal has been used. You may return to this page, but the name will not be shown again.</p>
+</div>
+<details class="admin-entry"><summary>Admin access</summary>
+<div class="field"><label for="adminKey">Admin key</label><input id="adminKey" type="password" autocomplete="off" placeholder="Enter your private admin key"></div>
+<button class="secondary" id="adminLogin">Open admin dashboard</button>
+</details>
+</section>
+<section class="panel hidden" id="adminPanel">
+<div style="display:flex;justify-content:space-between;gap:14px;align-items:center"><div><div class="eyebrow">Organizer controls</div><h2>Admin dashboard</h2></div><button class="secondary" style="width:auto;padding:9px 13px" id="logout">Exit</button></div>
+<p class="hint" id="adminSummary"></p><div class="admin-list" id="adminList"></div>
+<div class="actions two"><button id="drawBtn">Generate & lock draw</button><button class="danger" id="unlockBtn">Reset entire draw</button></div>
+<div id="adminStatus" class="status" role="status">Assignments are visible only in this admin dashboard.</div>
+<p class="fine">Keep the admin key private. Resetting an individual reveal allows that participant to reveal again.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let adminKey="";
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d}
+function status(id,msg,type=""){const el=$(id);el.textContent=msg;el.className="status "+type}
+async function loadNames(){try{const d=await api("/api/participants");$("participant").innerHTML='<option value="">Select your name</option>'+d.participants.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");}catch(e){status("participantStatus",e.message,"error")}}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("continueBtn").addEventListener("click",async()=>{
+ const id=$("participant").value;if(!id)return status("participantStatus","Please select your name.","error");
+ $("continueBtn").disabled=true;
+ try{const s=await api("/api/status/"+id);if(s.alreadyRevealed){status("participantStatus","This one-time reveal has already been used. Your assignment cannot be displayed again.","error");$("revealArea").classList.add("hidden");}
+ else if(!s.drawLocked){status("participantStatus","The organizer hasn't opened the draw yet. Please check back later.");}
+ else{
+   if(!confirm("Ready to reveal your Secret Santa? This can only happen once."))return;
+   const d=await api("/api/reveal",{method:"POST",body:JSON.stringify({participantId:Number(id)})});
+   $("recipientName").textContent=d.recipient;$("revealArea").classList.remove("hidden");
+   status("participantStatus","Your reveal is complete. Keep your assignment secret!","success");
+ }
+ }catch(e){status("participantStatus",e.message,"error")}
+ finally{$("continueBtn").disabled=false}
+});
+async function adminOverview(){const d=await api("/api/admin/overview",{headers:{"x-admin-key":adminKey}});$("adminSummary").textContent=`${d.total} participants · ${d.revealed} reveals used · ${d.drawLocked?"Draw locked":"Draw not generated"}`;$("adminList").innerHTML=d.participants.map(p=>`<div class="person-row"><div><strong>${escapeHtml(p.name)}</strong><div class="small" style="color:#9eb2a3;font-size:.8rem">${p.assignedTo?"Assigned to: "+escapeHtml(p.assignedTo):"No assignment yet"}</div></div><div style="display:flex;align-items:center;gap:8px"><span class="pill ${p.revealed?"done":""}">${p.revealed?"Revealed":"Not opened"}</span>${p.revealed?`<button class="secondary reset-one" data-id="${p.id}" style="width:auto;padding:7px 9px;font-size:.78rem">Reset</button>`:""}</div></div>`).join("");$("drawBtn").disabled=d.drawLocked;$("unlockBtn").disabled=!d.drawLocked;
+ document.querySelectorAll(".reset-one").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Reset this participant's one-time reveal? They will be able to reveal again."))return;try{await api("/api/admin/reset/"+b.dataset.id,{method:"POST",headers:{"x-admin-key":adminKey}});status("adminStatus","Participant reveal reset.","success");await adminOverview()}catch(e){status("adminStatus",e.message,"error")}}));
+}
+$("adminLogin").addEventListener("click",async()=>{adminKey=$("adminKey").value;if(!adminKey)return status("participantStatus","Enter your admin key.","error");try{await adminOverview();$("participantPanel").classList.add("hidden");$("adminPanel").classList.remove("hidden");status("adminStatus","Admin access granted.","success")}catch(e){adminKey="";status("participantStatus",e.message,"error")}});
+$("logout").addEventListener("click",()=>{adminKey="";$("adminKey").value="";$("adminPanel").classList.add("hidden");$("participantPanel").classList.remove("hidden")});
+$("drawBtn").addEventListener("click",async()=>{if(!confirm("Generate the assignments and permanently lock the draw?"))return;try{await api("/api/admin/draw",{method:"POST",headers:{"x-admin-key":adminKey}});status("adminStatus","Draw generated and locked. The assignments are ready.","success");await adminOverview()}catch(e){status("adminStatus",e.message,"error")}});
+$("unlockBtn").addEventListener("click",async()=>{if(!confirm("This clears every assignment and reveal. Are you absolutely sure?"))return;try{await api("/api/admin/unlock-draw",{method:"POST",headers:{"x-admin-key":adminKey}});status("adminStatus","Draw reset. Generate a new draw when ready.","success");await adminOverview()}catch(e){status("adminStatus",e.message,"error")}});
+loadNames();
+</script></body></html>
